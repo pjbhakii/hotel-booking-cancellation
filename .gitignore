@@ -1,0 +1,4 @@
+*.csv
+best_model.pkl
+gaussian_copula_synthesizer.pkl
+~$*.docx
