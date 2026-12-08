@@ -27,7 +27,7 @@ def load_model(features):
     features = list(features)
     df = load_data()
     train_df, test_df = train_test_split(df, test_size=0.2, stratify=df['is_canceled'], random_state=42)
-    cat_features = [c for c in features if df[c].dtype == object]
+    cat_features = [c for c in features if not pd.api.types.is_numeric_dtype(df[c])]
     num_features = [c for c in features if c not in cat_features]
     prep = ColumnTransformer([('cat', OneHotEncoder(handle_unknown='ignore'), cat_features),
                               ('num', 'passthrough', num_features)])
