@@ -1,23 +1,48 @@
 import json
+import os
 import joblib
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score, roc_auc_score
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder
 
 st.set_page_config(page_title='Hotel Booking Cancellation Predictor', page_icon='🏨', layout='wide')
 
-@st.cache_resource
-def load_model():
-    return joblib.load('best_model.pkl')
+with open('model_info.json') as f:
+    info = json.load(f)
 
 @st.cache_data
 def load_data():
     return pd.read_csv('dashboard_data.csv')
 
-model = load_model()
+@st.cache_resource(show_spinner='Training the Random Forest model (first load only)...')
+def load_model(features):
+    if os.path.exists('best_model.pkl'):
+        return joblib.load('best_model.pkl'), None
+    df = load_data()
+    train_df, test_df = train_test_split(df, test_size=0.2, stratify=df['is_canceled'], random_state=42)
+    cat_features = [c for c in features if df[c].dtype == object]
+    num_features = [c for c in features if c not in cat_features]
+    prep = ColumnTransformer([('cat', OneHotEncoder(handle_unknown='ignore'), cat_features),
+                              ('num', 'passthrough', num_features)])
+    model = Pipeline([('prep', prep), ('model', RandomForestClassifier(n_estimators=150, min_samples_leaf=5, n_jobs=-1, random_state=42))])
+    model.fit(train_df[features], train_df['is_canceled'])
+    pred = model.predict(test_df[features])
+    prob = model.predict_proba(test_df[features])[:, 1]
+    y = test_df['is_canceled']
+    metrics = {'Accuracy': accuracy_score(y, pred), 'Precision': precision_score(y, pred),
+               'Recall': recall_score(y, pred), 'F1': f1_score(y, pred), 'ROC_AUC': roc_auc_score(y, prob)}
+    return model, metrics
+
 data = load_data()
-with open('model_info.json') as f:
-    info = json.load(f)
+model, live_metrics = load_model(tuple(info['features']))
+if live_metrics is not None:
+    info['metrics'] = live_metrics
 
 months = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
           'August', 'September', 'October', 'November', 'December']
@@ -27,6 +52,8 @@ with st.sidebar:
     st.success(f"{info['model_name']} (trained on {info['training_data']} data)")
     for k, v in info['metrics'].items():
         st.metric(k, f'{v:.3f}')
+    if live_metrics is not None:
+        st.caption('Deployed version: Random Forest with 150 trees, trained on the original training data; metrics are on the real 20% test set.')
     st.divider()
     hotel_filter = st.multiselect('Filter by Hotel', sorted(data['hotel'].unique()), default=sorted(data['hotel'].unique()))
 
