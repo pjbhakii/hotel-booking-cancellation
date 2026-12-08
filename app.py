@@ -24,6 +24,7 @@ def load_data():
 def load_model(features):
     if os.path.exists('best_model.pkl'):
         return joblib.load('best_model.pkl'), None
+    features = list(features)
     df = load_data()
     train_df, test_df = train_test_split(df, test_size=0.2, stratify=df['is_canceled'], random_state=42)
     cat_features = [c for c in features if df[c].dtype == object]
